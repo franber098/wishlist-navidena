@@ -131,6 +131,7 @@ main{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:26px max
 .go{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:14px;background:var(--red);color:var(--champ);text-decoration:none;font-weight:800;font-size:17px;box-shadow:0 4px 0 var(--wine);margin-top:auto}
 .go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--wine)}
 .del{align-self:flex-start;border:0;background:none;color:#8a5a4a;font-size:14px;font-weight:700;text-decoration:underline;padding:6px 0}
+.acts{display:flex;gap:20px;flex-wrap:wrap}
 .ask{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700;color:var(--wine)}
 .ask button{min-height:40px;padding:0 14px;border-radius:10px;border:2px solid var(--wine);background:none;color:var(--wine);font-weight:800}
 .ask button.y{background:var(--wine);color:var(--champ)}
@@ -179,7 +180,7 @@ main{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:26px max
 <script>
 {
 /* ---------- datos fijos ---------- */
-const P=[["ines","Inés","Inés"],["juani","Juani","Juani"],["dolo-hija","Dolores hija","Dolo"],["santi","Santi","Santi"],["jose","Jose","Jose"],["pepe","Pepe","Pepe"],["vero","Vero","Vero"],["chata","Chata","Chata"],["eric","Eric","Eric"],["dolores-madre","Dolores madre","Dolores"],["papatio","Papatío","Papatío"],["mateo","Mateo","Mateo"],["franco","Franco","Franco"],["maricel","Maricel","Maricel"],["diego","Diego","Diego"],["ian","Ian","Ian"],["cecilia","Cecilia","Cecilia"],["kevin","Kevin","Kevin"],["granny","Granny","Granny"],["luli","Luli","Luli"],["lume","Lume","Lume"]].map(([slug,label,spoken])=>({slug,label,spoken}));
+const P=[["ines","Inés","Inés"],["juani","Juani","Juani"],["dolo-hija","Dolores hija","Dolo"],["santi","Santi","Santi"],["jose","Jose","Jose"],["pepe","Pepe","Pepe"],["vero","Vero","Vero"],["chata","Chata","Chata"],["eric","Eric","Eric"],["dolores-madre","Dolores madre","Dolores"],["papatio","Papatío","Papatío"],["mateo","Mateo","Mateo"],["franco","Franco","Franco"],["maricel","Maricel","Maricel"],["diego","Diego","Diego"],["ian","Ian","Ian"],["cecilia","Cecilia","Cecilia"],["kevin","Kevin","Kevin"],["granny","Granny","Granny"],["luli","Luli","Luli"],["lume","Lume","Lume"],["felipe","Felipe","Felipe"],["fermin","Fermín","Fermín"]].map(([slug,label,spoken])=>({slug,label,spoken}));
 const bySlug=Object.fromEntries(P.map(p=>[p.slug,p]));
 const T={
  "00-login":"¡Jiji! ¡Hola! Antes de arrancar, tocá tu nombre en la lista, así sé quién sos.",
@@ -234,6 +235,11 @@ const api={
   async add(it){
     if(!REMOTE){const d=demoAll();d.push({...it,id:"l"+Date.now(),created_at:new Date().toISOString()});LS.set(DEMO_KEY,d);return}
     const r=await fetch(base(),{method:"POST",headers:{...H(),Prefer:"return=minimal"},body:JSON.stringify(it)});
+    if(!r.ok)throw new Error(r.status);
+  },
+  async update(id,f){
+    if(!REMOTE){LS.set(DEMO_KEY,demoAll().map(i=>i.id===id?{...i,...f}:i));return}
+    const r=await fetch(base()+"?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{...H(),Prefer:"return=minimal"},body:JSON.stringify(f)});
     if(!r.ok)throw new Error(r.status);
   },
   async del(id){
@@ -300,6 +306,13 @@ function walkIn(){
 let sayTok=0,hideT=0,lastKey=null;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function stopTalk(){sayTok++;audio.pause();talking=false}
+function note(text,p){
+  const tok=++sayTok;audio.pause();talking=false;clearTimeout(hideT);
+  pose=p||"habla";elf.classList.remove("hop");void elf.offsetWidth;if(p==="salta")elf.classList.add("hop");
+  bub.textContent=text;bub.classList.add("on");
+  setTimeout(()=>{if(tok===sayTok&&!MOUTH.has(pose))pose="habla"},1500);
+  hideT=setTimeout(()=>bub.classList.remove("on"),7000);
+}
 async function say(key,o={}){
   const tok=++sayTok;audio.pause();talking=false;
   await walkP;if(tok!==sayTok)return false;
@@ -337,7 +350,7 @@ function paintWho(){const u=me(),b=$("#whoBtn");if(u&&bySlug[u]){b.hidden=false;
 const app=$("#app");
 const seen=k=>LS.get("wl_seen_"+k,false),mark=k=>LS.set("wl_seen_"+k,true);
 const go=h=>{if(location.hash.slice(1)===h)route();else location.hash=h};
-let idleT=0,flash=null;
+let idleT=0,flash=null,editing=null;
 const BOW='<svg viewBox="0 0 100 50" aria-hidden="true"><path d="M50 40C30 2 4 6 8 26s30 18 42 14zM50 40C70 2 96 6 92 26S62 44 50 40z" fill="var(--r)" stroke="rgba(0,0,0,.18)" stroke-width="2"/><circle cx="50" cy="40" r="8" fill="var(--r)" stroke="rgba(0,0,0,.25)" stroke-width="2"/></svg>';
 const DEMO_NOTE=REMOTE?"":'<p class="demo">Vista previa: lo que cargues acá queda solo en este navegador. Los 3 regalos de Franco son de ejemplo.</p>';
 
@@ -371,17 +384,19 @@ async function vPerson(s){
   walkIn();
   let list=[];try{list=await api.list(s)}catch(e){$("#it").innerHTML='<div class="empty">No se pudo cargar la lista. Probá de nuevo en un ratito.</div>';return}
   const it=$("#it");
-  const cards=list.map(i=>`<article class="card"><img src="${esc(i.foto)}" alt="" loading="lazy"><div class="bd"><h3>${esc(i.nombre)}</h3><a class="go" href="${esc(i.link)}" target="_blank" rel="noopener">Ir al regalo <span aria-hidden="true">→</span></a>${own?`<div class="dz"><button class="del" data-id="${esc(i.id)}">Borrar</button></div>`:""}</div></article>`).join("");
+  const cards=list.map(i=>`<article class="card"><img src="${esc(i.foto)}" alt="" loading="lazy"><div class="bd"><h3>${esc(i.nombre)}</h3><a class="go" href="${esc(i.link)}" target="_blank" rel="noopener">Ir al regalo <span aria-hidden="true">→</span></a>${own?`<div class="dz acts"><button class="del edt" data-id="${esc(i.id)}">Editar</button><button class="del" data-id="${esc(i.id)}">Borrar</button></div>`:""}</div></article>`).join("");
   const plus=own?`<button class="add" id="add"><i>+</i>Sumar regalo</button>`:"";
   it.innerHTML=own?plus+cards:(cards||`<div class="empty"><svg viewBox="0 0 100 90"><rect x="12" y="30" width="76" height="56" rx="5" fill="none" stroke="#C9A04E" stroke-width="4"/><path d="M50 30v56M12 52h76" stroke="#C9A04E" stroke-width="4"/></svg>${esc(p.label)} todavía no cargó nada.</div>`);
   if(own)$("#add").onclick=()=>go("agregar");
-  it.querySelectorAll(".del").forEach(b=>b.onclick=()=>{
+  it.querySelectorAll(".edt").forEach(b=>b.onclick=()=>{editing=list.find(i=>String(i.id)===b.dataset.id)||null;go("editar")});
+  it.querySelectorAll(".del:not(.edt)").forEach(b=>b.onclick=()=>{
     const z=b.parentNode;z.innerHTML=`<div class="ask">¿Lo borro? <button class="y">Sí</button><button>No</button></div>`;
     const [y,n]=z.querySelectorAll("button");n.onclick=()=>route();
     y.onclick=async()=>{y.disabled=true;try{await api.del(b.dataset.id)}catch(e){};route()};
   });
   it.querySelectorAll(".go").forEach(a=>a.addEventListener("click",()=>stopTalk()));
   if(flash==="saved"){flash=null;return say("10-guardado",{pre:"salta",preMs:700,pose:"saluda",after:"guino"})}
+  if(flash==="edited"){flash=null;await walkP;return note("¡Listo! Ya quedó cambiado.","salta")}
   if(own){await say(list.length?"04-tu-lista":"05-tu-lista-vacia",{pose:"senala",after:"abajo"})}
   else{
     if(!await say((list.length?"lista-":"vacia-")+s,list.length?{pose:"senala"}:{pre:"sorpresa",pose:"habla",after:"piensa"}))return;
@@ -389,19 +404,23 @@ async function vPerson(s){
   }
   if(!seen("14")){mark("14");say("14-volver",{pose:"saluda",after:"guino"})}
 }
-function vAdd(){
+function vAdd(ed){
   const u=me();if(!u)return go("quien");
-  app.innerHTML=`<h1 class="h">Sumar un regalo</h1><p class="sub">Tres pasitos y listo.</p>
+  app.innerHTML=`<h1 class="h">${ed?"Editar regalo":"Sumar un regalo"}</h1><p class="sub">${ed?"Cambiá lo que quieras y tocá «Guardar cambios».":"Tres pasitos y listo."}</p>
   <form class="form" id="f" novalidate>
     <div class="f"><label for="nm"><span>1</span>Nombre del regalo</label><input type="text" id="nm" maxlength="80" placeholder="Ej: campera, cosas para la cocina" autocomplete="off"></div>
     <div class="f"><div class="lb"><span>2</span>Foto</div><label class="drop" id="dz" for="ph"><div id="dzc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg><div>Tocá para elegir una foto</div><small>o arrastrala acá</small></div></label><input type="file" id="ph" accept="image/*" hidden></div>
     <div class="f"><label for="ln"><span>3</span>Link</label><input type="url" id="ln" inputmode="url" placeholder="Pegá acá el link" autocomplete="off"></div>
-    <button class="save" id="sv" type="submit">Guardar</button>
+    <button class="save" id="sv" type="submit">${ed?"Guardar cambios":"Guardar"}</button>
     <button class="cancel" type="button" id="cn">Cancelar</button>
   </form>`;
   let foto=null,said={},t1=0,t2=0;
   const nm=$("#nm"),ln=$("#ln"),dz=$("#dz"),ph=$("#ph");
-  walkIn();say("06-paso1-nombre",{pose:"abajo"});
+  walkIn();
+  if(ed){foto=ed.foto;said={7:1,8:1,9:1};nm.value=ed.nombre||"";ln.value=ed.link||"";
+    $("#dzc").innerHTML=`<img src="${esc(foto)}" alt="Foto actual"><small>Tocá para cambiarla</small>`;
+    walkP.then(()=>{if(location.hash==="#editar")note("Cambiá lo que quieras: el nombre, la foto o el link. Después tocá «Guardar cambios».","abajo")})}
+  else say("06-paso1-nombre",{pose:"abajo"});
   const ask7=()=>{if(!said[7]&&!foto&&nm.value.trim().length>1){said[7]=1;say("07-paso2-foto",{pose:"senala",after:"abajo"})}};
   nm.oninput=()=>{nm.classList.remove("err");clearTimeout(t1);t1=setTimeout(ask7,1600)};
   nm.onblur=ask7;
@@ -425,10 +444,11 @@ function vAdd(){
     if(!n){nm.classList.add("err");nm.focus();return say("12-falta-nombre",{pre:"sorpresa",preMs:500,pose:"habla"})}
     if(!foto){dz.classList.add("err");return say("11-falta-foto",{pre:"sorpresa",preMs:500,pose:"habla"})}
     if(!l){ln.classList.add("err");ln.focus();return say("13-link-mal",{pre:"piensa",preMs:700,pose:"habla"})}
-    const b=$("#sv");b.disabled=true;b.textContent="Guardando…";
-    try{await api.add({owner:u,nombre:n,foto,link:l})}
-    catch(err){b.disabled=false;b.textContent="Guardar";bub.textContent="Uy, no se pudo guardar. Fijate que tengas internet y probá de nuevo.";bub.classList.add("on");pose="sorpresa";return}
-    flash="saved";go(u);
+    const b=$("#sv"),bt=b.textContent;b.disabled=true;b.textContent="Guardando…";
+    try{if(ed)await api.update(ed.id,{nombre:n,foto,link:l});else await api.add({owner:u,nombre:n,foto,link:l})}
+    catch(err){b.disabled=false;b.textContent=bt;bub.textContent="Uy, no se pudo guardar. Fijate que tengas internet y probá de nuevo.";bub.classList.add("on");pose="sorpresa";return}
+    if(ed)editing=null;
+    flash=ed?"edited":"saved";go(u);
   };
 }
 function normUrl(s){
@@ -448,11 +468,13 @@ function shrink(file){
 }
 
 function route(){
-  clearTimeout(idleT);stopTalk();
+  clearTimeout(idleT);stopTalk();clearTimeout(hideT);bub.classList.remove("on");
   const h=decodeURIComponent(location.hash.slice(1)),u=me();
   paintWho();window.scrollTo(0,0);
   if(h==="quien"||!u||!bySlug[u])return vLogin();
   if(h==="agregar")return vAdd();
+  if(h==="editar")return editing&&editing.owner===u?vAdd(editing):go(u);
+  editing=null;
   if(bySlug[h])return vPerson(h);
   return vHome();
 }
